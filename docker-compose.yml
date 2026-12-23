@@ -1,0 +1,25 @@
+# PostgreSQL for your laptop. Redis joins in step 3, when the fraud check needs it.
+name: payments-ledger
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      # Only for local development.
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    ports:
+      # Port 5434, so this can run next to DevConnect's database on 5432.
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # -h makes it wait for the real server, not the temporary one used during first setup.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U ledger -d ledger']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-data:
