@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
+import { inTransaction } from './transaction.ts';
 
 const dbFolder = new URL('../../db/', import.meta.url);
 
@@ -14,18 +15,10 @@ export async function migrate(pool: Pool): Promise<string[]> {
 
   for (const file of newFiles) {
     const sql = await readFile(new URL(`migrations/${file}`, dbFolder), 'utf8');
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    await inTransaction(pool, async (client) => {
       await client.query(sql);
       await client.query('INSERT INTO migrations (file) VALUES ($1)', [file]);
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
+    });
   }
   return newFiles;
 }

@@ -6,14 +6,14 @@ The backend of a payments app, built around a double-entry ledger: every payment
 
 It uses made-up accounts and fake money.
 
-> **Status:** in progress. The tables, their rules and the API base are done. Sending money through the API comes next.
+> **Status:** in progress. You can send money through the API, and a repeated request pays only once. Handling many transfers at the same time comes next.
 
 ## Roadmap
 
 Each part is one pull request.
 
 - [x] **1A** Tables, rules and the API base (Node.js, TypeScript, Express, PostgreSQL)
-- [ ] **1B** Sending money, with safe retries
+- [x] **1B** Sending money, with safe retries
 - [ ] **2A** Locking, tested with 500 transfers at once
 - [ ] **2B** Holds and refunds
 - [ ] **2C** Live balance screen (React)
@@ -44,12 +44,24 @@ If you see `ECONNREFUSED 127.0.0.1:5434`, PostgreSQL isn't running. Start Docker
 
 ## API
 
-| Method and path     | Purpose                                                           |
-| ------------------- | ----------------------------------------------------------------- |
-| `GET /health`       | Is the API connected to PostgreSQL?                               |
-| `GET /accounts`     | Every account and its balance                                     |
-| `POST /accounts`    | Open an account, which starts at zero                             |
-| `GET /ledger/check` | Proof that every balance matches its lines and nothing is missing |
+| Method and path     | Purpose                                                                   |
+| ------------------- | ------------------------------------------------------------------------- |
+| `GET /health`       | Is the API connected to PostgreSQL?                                       |
+| `GET /accounts`     | Every account and its balance                                             |
+| `POST /accounts`    | Open an account, which starts at zero                                     |
+| `POST /transfers`   | Send money. Needs an `Idempotency-Key` header, so a retry can't pay twice |
+| `GET /ledger/check` | Proof that every balance matches its lines and nothing is missing         |
+
+`POST /transfers` answers with:
+
+| Status | Meaning                                                                               |
+| ------ | ------------------------------------------------------------------------------------- |
+| 201    | The money moved now                                                                   |
+| 200    | A repeat of an earlier request. This is that first transfer, and no money moved again |
+| 400    | The key or a detail is missing or wrong                                               |
+| 404    | One of the accounts doesn't exist                                                     |
+| 409    | The sender doesn't have enough money                                                  |
+| 422    | The key was already used for a different payment                                      |
 
 ## Tables
 
@@ -73,11 +85,13 @@ The tests try to break each rule with plain SQL, the way a bug in the API could.
 
 ## Design decisions
 
-| Decision                               | Reason                                                      | Trade-off                                                |
-| -------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------- |
-| Keep the money rules in PostgreSQL     | A bug in the API can't break them                           | Changing a rule needs a database migration               |
-| Save each balance as well as the lines | Reading a balance takes one row, not a sum over all history | The two could disagree, so `/ledger/check` compares them |
-| Store whole paise, so ₹500 is `50000`  | JavaScript can't store 0.1 exactly, and small errors add up | Every screen has to convert to rupees                    |
+| Decision                                           | Reason                                                                          | Trade-off                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Keep the money rules in PostgreSQL                 | A bug in the API can't break them                                               | Changing a rule needs a database migration               |
+| Save each balance as well as the lines             | Reading a balance takes one row, not a sum over all history                     | The two could disagree, so `/ledger/check` compares them |
+| Store whole paise, so ₹500 is `50000`              | JavaScript can't store 0.1 exactly, and small errors add up                     | Every screen has to convert to rupees                    |
+| Let PostgreSQL pick the winner, with `ON CONFLICT` | Copies that arrive together would all pass a check that looks for the key first | A repeat has to wait until the first request finishes    |
+| A failed payment leaves nothing behind             | The same request can work later, once there is money                            | Failed attempts aren't recorded                          |
 
 ## Folders
 
@@ -85,10 +99,7 @@ The tests try to break each rule with plain SQL, the way a bug in the API could.
 docker-compose.yml     PostgreSQL
 api/db/                SQL: the tables and the sample data
 api/src/accounts/      routes read the request, the service runs the SQL
+api/src/transfers/     sending money, with safe retries
 api/src/ledger/        the check that no money was lost or invented
 api/test/              tests for the rules and the API
 ```
-
-## AI help
-
-I used Claude to plan the project and to write part 1A, which I ran and tested on my own laptop.

@@ -15,6 +15,7 @@ export async function openTestDatabase() {
   return pool;
 }
 
+export const BANK = '11111111-1111-4111-8111-111111111111';
 export const ASHA = '22222222-2222-4222-8222-222222222222';
 export const RAVI = '33333333-3333-4333-8333-333333333333';
 export const ASHA_TO_RAVI = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
