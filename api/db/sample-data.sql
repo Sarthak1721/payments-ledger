@@ -1,5 +1,5 @@
 -- Sample data, with two transfers written out by hand.
--- In part B you turn these same steps into a TypeScript function.
+-- sendMoney in src/transfers does the same steps for real payments.
 -- Running this file replaces everything in the database it runs on.
 
 BEGIN;

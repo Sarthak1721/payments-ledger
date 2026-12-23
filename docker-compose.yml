@@ -4,6 +4,8 @@ name: payments-ledger
 services:
   postgres:
     image: postgres:18-alpine
+    # Starts again by itself whenever Docker Desktop starts.
+    restart: unless-stopped
     environment:
       # Only for local development.
       POSTGRES_USER: ledger
